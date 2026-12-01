@@ -17,16 +17,18 @@ from ..databases import exoclock_data
 from ..errors import *
 
 
-astroquery.simbad.conf.servers_list.append('simbad.idia.ac.za')
+if 'simbad.idia.ac.za' not in astroquery.simbad.conf.servers_list:
+    astroquery.simbad.conf.servers_list.append('simbad.idia.ac.za')
 
 Simbad = astroquery.simbad.Simbad()
 
-Simbad.SIMBAD_URL = None
+_simbad_status = None
 
 # check simbad url
 def check_simbad_server(force_fail=False):
+    global _simbad_status
 
-    if not Simbad.SIMBAD_URL:
+    if not _simbad_status:
 
         print('exoclock: Checking Simbad server...')
 
@@ -41,19 +43,22 @@ def check_simbad_server(force_fail=False):
                     print(error)
                 _ = urllib.request.urlopen(url, timeout=5)
                 Simbad.server = server
-                Simbad.SIMBAD_URL = url + '/sim-script'
+                simbad_url_prop = getattr(type(Simbad), 'SIMBAD_URL', None)
+                if not isinstance(simbad_url_prop, property) or simbad_url_prop.fset is not None:
+                    Simbad.SIMBAD_URL = url + '/sim-script'
                 Simbad.timeout = 5
+                _simbad_status = 'connected'
                 print('connected to: ', server)
                 return True
             except:
                 print('failed to connect to: ', server)
                 pass
 
-        if not Simbad.SIMBAD_URL:
-            Simbad.SIMBAD_URL = 'unavailable'
+        if not _simbad_status:
+            _simbad_status = 'unavailable'
             return False
 
-    elif Simbad.SIMBAD_URL == 'unavailable':
+    elif _simbad_status == 'unavailable':
         return False
 
     else:
@@ -63,7 +68,7 @@ check_simbad_server()
 
 def get_simbad_status():
 
-    if Simbad.SIMBAD_URL == 'unavailable':
+    if _simbad_status == 'unavailable':
         message = 'Disconnected'
 
     else:
@@ -75,8 +80,9 @@ def get_simbad_status():
 
 
 def reconnect_to_simbad(force_fail=False):
+    global _simbad_status
 
-    Simbad.SIMBAD_URL = None
+    _simbad_status = None
 
     _ = check_simbad_server(force_fail=force_fail)
 
@@ -115,6 +121,7 @@ def _fix_simbad_name(input):
     return input
 
 def simbad_search_by_name(star_name, reconnect=False):
+    global _simbad_status
 
     try:
         star = exoclock_data.ecc()['stars'][exoclock_data.ecc()['flats'][_flat_name(star_name)]]
@@ -169,7 +176,7 @@ def simbad_search_by_name(star_name, reconnect=False):
 
         except requests.ConnectionError:
             print('Simbad disconnected.')
-            Simbad.SIMBAD_URL = 'unavailable'
+            _simbad_status = 'unavailable'
             return None
 
     else:
@@ -178,6 +185,7 @@ def simbad_search_by_name(star_name, reconnect=False):
 
 
 def simbad_search_by_coordinates(ra, dec, radius=Degrees(0.02), reconnect=False):
+    global _simbad_status
 
     if reconnect:
         reconnect_to_simbad()
@@ -222,7 +230,7 @@ def simbad_search_by_coordinates(ra, dec, radius=Degrees(0.02), reconnect=False)
 
         except requests.ConnectionError:
             print('Simbad disconnected.')
-            Simbad.SIMBAD_URL = 'unavailable'
+            _simbad_status = 'unavailable'
             return None
 
     else:
